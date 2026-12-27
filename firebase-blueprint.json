@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Private synced game state for an authenticated player, containing coins, cat pet stats, fish dex, basket, rods, and stall decorations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID owning this save.",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Player display nickname shown in the game.",
+          "maxLength": 40
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current fish cake coin balance."
+        },
+        "totalEarned": {
+          "type": "integer",
+          "description": "Cumulative fish cake coins earned."
+        },
+        "totalCaught": {
+          "type": "integer",
+          "description": "Total number of fish and treasures caught."
+        },
+        "rodId": {
+          "type": "string",
+          "description": "Equipped fishing rod identifier.",
+          "maxLength": 32
+        },
+        "ownedRods": {
+          "type": "array",
+          "description": "List of owned fishing rod IDs."
+        },
+        "ownedDecors": {
+          "type": "array",
+          "description": "List of unlocked stall and pier decoration IDs."
+        },
+        "hasSecretRecipe": {
+          "type": "boolean",
+          "description": "Whether the Golden Fish-Cake Secret Recipe easter egg was caught."
+        },
+        "stateJson": {
+          "type": "string",
+          "description": "Serialized JSON payload for cats, fishDex, and fishBasket.",
+          "maxLength": 24000
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds of last save update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "nickname",
+        "coins",
+        "totalEarned",
+        "totalCaught",
+        "rodId",
+        "ownedRods",
+        "ownedDecors",
+        "hasSecretRecipe",
+        "stateJson",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public leaderboard entry exposing only nickname, fish dex count, coin balance, total caught, and title key (never email or PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching the document ID.",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Public player nickname (never email).",
+          "maxLength": 40
+        },
+        "dexCount": {
+          "type": "integer",
+          "description": "Number of unique fish species discovered (0 to 18)."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current fish cake coin wealth."
+        },
+        "totalCaught": {
+          "type": "integer",
+          "description": "Total fish caught."
+        },
+        "titleKey": {
+          "type": "string",
+          "description": "Earned stall/angler title key.",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "nickname",
+        "dexCount",
+        "coins",
+        "totalCaught",
+        "titleKey",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/playerSaves/{userId}": {
+      "schema": "PlayerSave",
+      "description": "Owner-only synced fishing & cat raising save data."
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Global Fishing Dex & Fish-Cake Tycoon leaderboard entries without email or private PII."
+    }
+  }
+}

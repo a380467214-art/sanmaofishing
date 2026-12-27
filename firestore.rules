@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection playerSaves (ID: {userId} matching Firebase Auth UID):
+//   fields: ownerId (string, required, immutable, 1..128), nickname (string, required, 1..40, no '@'),
+//   coins (int, required, 0..100000000), totalEarned (int, required, 0..100000000),
+//   totalCaught (int, required, 0..10000000), rodId (string, required, enum: bamboo|carbon|golden),
+//   ownedRods (list, required, size 1..10), ownedDecors (list, required, size 0..16),
+//   hasSecretRecipe (bool, required), stateJson (string, required, size 2..24000),
+//   updatedAt (int, required, >= 0).
+// - Collection leaderboard (ID: {userId} matching Firebase Auth UID):
+//   Public non-PII leaderboard entries only (no email or private contact info allowed).
+//   fields: ownerId (string, required, immutable, 1..128), nickname (string, required, 1..40, no '@'),
+//   dexCount (int, required, 0..18), coins (int, required, 0..100000000),
+//   totalCaught (int, required, 0..10000000), titleKey (string, required, enum),
+//   updatedAt (int, required, >= 0).
+//
+// Access Matrix:
+// - playerSaves/{userId}: get/delete: owner only; list: denied; create: owner only (ownerId == userId) + schema;
+//   update: owner only + immutable ownerId + schema.
+// - leaderboard/{userId}: get/list: any authenticated user (strictly non-PII public leaderboard);
+//   create: owner only (ownerId == userId) + schema; update: owner only + immutable ownerId + schema;
+//   delete: owner only.
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isSafeNickname(nick) {
+      return nick is string
+        && nick.size() >= 1
+        && nick.size() <= 40
+        && !nick.matches(".*@.*");
+    }
+
+    function isValidPlayerSave(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'nickname',
+          'coins',
+          'totalEarned',
+          'totalCaught',
+          'rodId',
+          'ownedRods',
+          'ownedDecors',
+          'hasSecretRecipe',
+          'stateJson',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'nickname',
+          'coins',
+          'totalEarned',
+          'totalCaught',
+          'rodId',
+          'ownedRods',
+          'ownedDecors',
+          'hasSecretRecipe',
+          'stateJson',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isSafeNickname(data.nickname)
+        && data.coins is int
+        && data.coins >= 0
+        && data.coins <= 100000000
+        && data.totalEarned is int
+        && data.totalEarned >= 0
+        && data.totalEarned <= 100000000
+        && data.totalCaught is int
+        && data.totalCaught >= 0
+        && data.totalCaught <= 10000000
+        && data.rodId is string
+        && data.rodId in ['bamboo', 'carbon', 'golden']
+        && data.ownedRods is list
+        && data.ownedRods.size() >= 1
+        && data.ownedRods.size() <= 10
+        && data.ownedDecors is list
+        && data.ownedDecors.size() <= 16
+        && data.hasSecretRecipe is bool
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 24000
+        && data.updatedAt is int
+        && data.updatedAt >= 0;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'nickname',
+          'dexCount',
+          'coins',
+          'totalCaught',
+          'titleKey',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'nickname',
+          'dexCount',
+          'coins',
+          'totalCaught',
+          'titleKey',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isSafeNickname(data.nickname)
+        && data.dexCount is int
+        && data.dexCount >= 0
+        && data.dexCount <= 18
+        && data.coins is int
+        && data.coins >= 0
+        && data.coins <= 100000000
+        && data.totalCaught is int
+        && data.totalCaught >= 0
+        && data.totalCaught <= 10000000
+        && data.titleKey is string
+        && data.titleKey in ['novice', 'angler', 'tycoon', 'master', 'legend']
+        && data.updatedAt is int
+        && data.updatedAt >= 0;
+    }
+
+    match /playerSaves/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidPlayerSave(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidPlayerSave(request.resource.data);
+    }
+
+    match /leaderboard/{userId} {
+      allow get, list: if isAuthenticated();
+      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidLeaderboardEntry(request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
